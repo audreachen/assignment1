@@ -40,7 +40,7 @@ export function sequence(minutes:number,curve:number[],taste:string){
  }
  return list
 }
-export type Run={id:string,title:string,route:number,minutes:number,mood:string,album:string,ids:number[],likes:number[],rating:number,note:string,date:string}
+export type Run={apple?:{title:string,artist:string,id:number,cover:string,minutes:number},id:string,title:string,route:number,minutes:number,mood:string,album:string,ids:number[],likes:number[],rating:number,note:string,date:string}
 export const shelf="rotation-runs-v1"
 export const listen=(q:string)=>"https://open.spotify.com/search/"+encodeURIComponent(q)
 export const art=(artist:string,title:string)=>"/api/journey/artwork?artist="+encodeURIComponent(artist)+"&album="+encodeURIComponent(title)

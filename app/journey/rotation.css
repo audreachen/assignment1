@@ -52,3 +52,15 @@
 .rotation section a:not(.action){text-decoration:underline;text-underline-offset:3px}
 .rotation .split>*{min-width:0}
 @media(max-width:760px){.rotation header{flex-direction:column-reverse;align-items:start;padding-top:25px}.rotation aside{width:57%;margin:0 auto 14px}.rotation .steps{grid-template-columns:1fr 1fr;gap:6px}.rotation .steps a{padding:9px;font-size:12px}.rotation .steps b{width:19px;height:19px;margin-right:4px}.rotation .split{grid-template-columns:1fr}.rotation .sleeves{grid-template-columns:repeat(3,1fr);gap:4px}.rotation nav{gap:10px;font-size:12px;flex-wrap:wrap}.rotation .brand{font-size:20px}.rotation .choices button{padding:12px;font-size:13px}.rotation .choices strong{font-size:18px}.rotation .choices{gap:5px}.rotation .panel{padding:13px}}
+.rotation .atlas{width:51%;background:white;box-shadow:0 5px 20px #38230115;padding:10px;border-radius:24px}
+.rotation .atlas>div{display:flex;align-items:center;justify-content:space-between;text-align:center;font-size:20px;font-weight:800;padding-top:8px}
+.rotation .routeMap{width:100%;height:300px;border:0;border-radius:16px;background:#e8ebde}
+.rotation .places{padding:0 var(--pad) 24px;display:flex;flex-wrap:wrap;justify-content:space-between}
+.rotation .places button{flex:auto}
+.rotation header{padding-block:30px}
+.rotation h1{font-size:clamp(60px,7.4vw,112px)}
+.rotation #lists{background:#fffefa}
+.rotation #runner-recommendations{background:#f7f3e8}
+.rotation .panel .song button{padding:6px 9px}
+.rotation #step2 .action{margin-top:24px}
+@media(max-width:760px){.rotation header{flex-direction:column}.rotation .atlas{width:100%}.rotation .routeMap{height:215px}.rotation .atlas>div{font-size:17px}.rotation .places button{font-size:12px;padding:7px}.rotation .panel .song button{padding:5px 7px}.rotation .song a{min-width:0;overflow-wrap:anywhere}}

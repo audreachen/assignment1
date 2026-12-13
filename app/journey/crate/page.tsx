@@ -1,4 +1,5 @@
 "use client";
+import {Browse} from "../Music";
 import Link from "next/link";
 import { useState } from "react";
 import { albums } from "../catalog";
@@ -9,7 +10,7 @@ export default function RecordCrate() {
   const filtered = albums.filter(a => (mood === "All" || a.mood === mood) && (duration === "Any length" || (duration === "Under 45 min" ? a.minutes < 45 : a.minutes >= 45)));
   return <main className="min-h-screen bg-[#fffdf5] text-[#151515]"><div className="mx-auto max-w-7xl px-5 py-6 md:px-10">
     <nav className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-[#e8e8e8] pb-5"><Link href="/journey" className="rotate-[-3deg] rounded-xl border-2 border-[#1559c8] bg-white px-3 py-1 text-xl font-black text-[#1559c8] shadow-[3px_3px_0_#ffe54f]">◉ in rotation</Link><div className="flex flex-wrap items-center gap-5 text-sm font-bold"><Link href="/journey">Plan a run</Link><Link href="/journey/crate" aria-current="page" className="text-[#1559c8] underline underline-offset-4">Record Crate</Link><Link href="/journey/profile" className="rounded-full bg-[#1559c8] px-4 py-2 text-white">My Sketchbook ↗</Link></div></nav>
-    <h1 className="mb-3 font-serif text-4xl font-black italic text-[#24523b] md:text-5xl">Dig through the record crate.</h1><p className="mb-8 max-w-xl text-sm text-[#666]">All the albums, ready for a whole run. Browse by mood and length, then open a record to explore and listen.</p>
+    <h1 className="mb-3 font-serif text-4xl font-black italic text-[#24523b] md:text-5xl">Dig through the record crate.</h1><Browse/>
       <section id="discover" className="mb-14 scroll-mt-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1559c8]">THE RUNNING RECORD CRATE</p><h2 className="mt-1 text-2xl font-black md:text-3xl">Find your next running favorite ↓</h2></div><p className="text-sm text-[#666]">{filtered.length} albums to explore</p></div>
         <div className="mb-7 flex flex-wrap items-center gap-3 rounded-xl border border-[#e5e5e5] bg-[#fafafa] p-3">

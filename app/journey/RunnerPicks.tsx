@@ -67,7 +67,7 @@ export default function RunnerPicks({ albumTitle }: { albumTitle?: string }) {
   const shown = items.filter(item => filter === "All albums" || item.album_title === filter);
   return <section id="runner-recommendations" className="mb-12 scroll-mt-6">
     <p className="text-xs font-black tracking-widest text-[#1559c8]">PICKED BY RUNNERS</p>
-    <h2 className="mt-2 text-3xl font-black">{albumTitle ? "How does this album run?" : "The runners’ recommendation shelf."}</h2>
+    <h2 className="mt-2 text-3xl font-black">{albumTitle ? "How does this album run?" : "Runners’ recommendations"}</h2>
     <p className="mt-2 max-w-2xl text-sm text-[#555]">Real listening notes from the people who ran with the record. Recommend a whole album and tell the next runner what made it work.</p>
     <div className="mt-5 flex flex-wrap gap-3">
       {!albumTitle && <label className="text-sm font-bold">Browse album comments<select value={filter} onChange={e => setFilter(e.target.value)} className="ml-2 rounded-full border border-[#c9d8f3] bg-white p-3"><option>All albums</option>{albums.map(a => <option key={a.title}>{a.title}</option>)}</select></label>}
