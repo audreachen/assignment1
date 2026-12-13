@@ -78,7 +78,7 @@ export default function Home(){
  try{
  const prev:Run[]=JSON.parse(localStorage.getItem(shelf)||"[]")
  localStorage.setItem(shelf,JSON.stringify([r,...prev.filter(v=>v.id!==r.id)]))
- history(readRuns());message("Saved to My Sketchbook on this device.")
+ history(readRuns());message("Saved to your profile on this device.")
  }catch{message("Device storage full or unavailable.");return}
  if(ai&&journalSupabase&&r.rating){
  try{
@@ -95,7 +95,7 @@ export default function Home(){
  const total=run?.ids.reduce((sum,id)=>sum+tracks[id].seconds,0)||0
  const favorite=run?.likes.length?tracks[run.likes[0]]:null
  return <main className="rotation">
- <nav><Link href="/journey" className="brand">◉ in rotation</Link><Link href="/journey/crate">Record Crate</Link><Link href="/journey/profile">My Sketchbook ↗</Link></nav>
+ <nav><Link href="/journey" className="brand">◉ in rotation</Link><Link href="/journey/crate">Record Crate</Link><Link href="/journey/profile">My profile ↗</Link></nav>
  <header><div><small>NEW YORK CITY &nbsp; / &nbsp; RUNNING CLUB</small><h1>Music<br/><em>in motion.</em></h1>
  <a className="action" href="#step0">Plan my run ↘</a> <a href="#lists">My rankings ↗</a></div>
  <div className="atlas"><RunMap route={route}/><div><button aria-label="Previous route" onClick={()=>place((route+paths.length-1)%paths.length)}>←</button><a href="#step0"><small>{paths[route][0]}</small><br/>{paths[route][1]} ↘</a><button aria-label="Next route" onClick={()=>place((route+1)%paths.length)}>→</button></div></div></header>
@@ -136,6 +136,6 @@ export default function Home(){
  <div><div className="stars">{[1,2,3,4,5].map(n=><button aria-label={n+" out of 5"} key={n} aria-pressed={n===run.rating} onClick={()=>edit({rating:n})}>{run.rating>=n?"★":"☆"}</button>)}</div>
  {!record&&<label>Crate name<input maxLength={60} value={run.title} onChange={e=>edit({title:e.target.value})}/></label>}
  <label>Run journal<textarea value={run.note} maxLength={500} onChange={e=>edit({note:e.target.value})} placeholder="Which song carried you up the hill?"/></label>
- <button className="action" disabled={!run.title.trim()} onClick={()=>save(run)}>Save run & rating</button> <Link href="/journey/profile">My Sketchbook ↗</Link><p role="status">{saved}</p></div></section></>}
- <section id="lists"><small>MY SKETCHBOOK / ON THIS DEVICE</small><h2>My rankings</h2><Rankings runs={runs}/><Link href="/journey/profile">Open my moodboard ↗</Link></section><RunnerPicks/></main>
+ <button className="action" disabled={!run.title.trim()} onClick={()=>save(run)}>Save run & rating</button> <Link href="/journey/profile">My profile ↗</Link><p role="status">{saved}</p></div></section></>}
+ <section id="lists"><small>MY PROFILE / ON THIS DEVICE</small><h2>My rankings</h2><Rankings runs={runs}/><Link href="/journey/profile">View & share my profile ↗</Link> · <Link href="/journey/profile?board=1">My Sketchbook ↗</Link></section><RunnerPicks/></main>
 }

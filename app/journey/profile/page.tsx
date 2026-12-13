@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {shelf,paths,tracks,listen,type Run} from "../mix";
 import {Rankings,shareLink} from "../Music";
+import {Card} from "../Card";
 import RunJournal from "../RunJournal";
 import { albums } from "../catalog";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +35,13 @@ function utcWeekStart() {
 
 
 export default function StickerBook() {
+  const [tab,switchTab]=useState("Rankings");
+  const [errorSaving,warning]=useState("");
+  useEffect(()=>{const q=new URLSearchParams(location.search);if(q.has("collect")||q.has("board"))switchTab("Sketchbook");if(q.has("journal"))switchTab("Run journal");},[]);
+  function rateRun(id:string,rating:number){
+    const list=runs.map(r=>r.id===id?{...r,rating}:r);
+    try{localStorage.setItem(shelf,JSON.stringify(list));setRuns(list);warning("")}catch{warning("Storage unavailable. Rating was not saved.")}
+  }
   const [runs,setRuns]=useState<Run[]>([]);
   useEffect(()=>{try{setRuns(JSON.parse(localStorage.getItem(shelf)||"[]"))}catch{}},[]);
   const [stickers,setStickers]=useState<Sticker[]>(starter);
@@ -261,16 +269,19 @@ export default function StickerBook() {
   const chosen=stickers.find(s=>s.id===active&&shown.includes(s));
   return <main className="min-h-screen bg-[#f9f7f1] text-[#27231e]">
     <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8">
-      <nav className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e0d9c9] pb-5"><Link href="/journey" className="rotate-[-3deg] rounded-lg border-2 border-[#1355c8] bg-white px-3 py-1 text-xl font-black text-[#1355c8] shadow-[3px_3px_0_#ffe54f]">◉ in rotation</Link><Link href="/journey" className="text-sm font-black text-[#1355c8] hover:underline">← Back to the Crate</Link></nav>
-      <header className="py-8"><p className="text-xs font-black uppercase tracking-[.24em] text-[#1355c8]">THE COLLECTION / VOL. 01</p><h1 className="mt-2 text-4xl font-black tracking-tight md:text-6xl">My Sketchbook <span className="inline-block rotate-[-12deg]">✿</span></h1><p className="mt-3 max-w-xl text-[#6a6258]">A messy little home for the albums that follow you around. Drag, overlap, rotate, and make the pages yours.</p></header>
-      {runs.length>0&&<section className="mb-8"><h2 className="text-2xl font-black">My rankings · on this device</h2><Rankings runs={runs}/><h2 className="text-2xl font-black">Journal</h2><div className="mt-4 grid gap-4 md:grid-cols-3">{runs.map(r=><details key={r.id} className="rounded-2xl border bg-white p-5"><summary className="cursor-pointer font-bold">{r.title} · {r.rating?"★ "+r.rating:"Unrated"}</summary><a className="font-bold underline" href={shareLink(r)}>Open this run ↗</a><p>{r.date} · {paths[r.route][1]} · {r.minutes} min</p><p className="break-words italic">{r.note}</p>{r.album&&<a href={listen(r.album)} target="_blank" rel="noreferrer">Find album ↗</a>}{r.ids.map(id=><a className="block text-sm underline" target="_blank" rel="noreferrer" href={listen(tracks[id].artist+" "+tracks[id].name)} key={id}>{r.likes.includes(id)?"♥ ":""}{tracks[id].name} · {tracks[id].artist}</a>)}<button className="mt-3 rounded-full bg-black px-4 py-2 text-sm text-white" onClick={()=>add("note",r.title.slice(0,22),"","#fff1a9",paths[r.route][1]+" · "+r.minutes+" min "+r.note)}>Pin to moodboard</button></details>)}</div></section>}
-      <section className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1d8c7] bg-white p-4">
+      <nav className="flex flex-wrap justify-between gap-3 border-b pb-4 font-bold"><Link href="/journey">◉ in rotation</Link><Link href="/journey/crate">Record Crate</Link><Link href="/journey#step0">+ Plan a run</Link></nav>
+      <Card runs={runs} name={account?displayName:""} avatar={avatarUrl}/>
+      <div className="tabrow">{["Rankings","Run journal","Sketchbook"].map(t=><button key={t} className="chip" aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t}</button>)}</div>
+      <p className="text-sm">Runs and ratings are saved in this browser.</p>
+      {tab==="Rankings"&&<><Rankings runs={runs}/>{!runs.length?<Link className="chip" href="/journey#step0">Plan my first run →</Link>:<button className="chip" onClick={()=>switchTab("Run journal")}>Edit ratings →</button>}</>}
+      {tab==="Run journal"&&<section className="mb-8"><h2 className="mt-5 text-2xl font-black">Run journal</h2><p role="status">{errorSaving}</p>{!runs.length&&<Link href="/journey#step0">Plan a run to add your first entry →</Link>}<div className="mt-4 grid gap-4 md:grid-cols-3">{runs.map(r=><details key={r.id} className="rounded-2xl border bg-white p-5"><summary className="cursor-pointer font-bold">{r.title} · {r.rating?"★ "+r.rating:"Unrated"}</summary><div className="my-3 flex gap-1">{[1,2,3,4,5].map(n=><button key={n} aria-pressed={n===r.rating} aria-label={n+" stars"} className="text-2xl" onClick={()=>rateRun(r.id,n)}>{n<=r.rating?"★":"☆"}</button>)}</div><a className="font-bold underline" href={shareLink(r)}>Open this run ↗</a><p>{r.date} · {paths[r.route][1]} · {r.minutes} min</p><p className="break-words italic">{r.note}</p>{r.album&&<a href={listen(r.album)} target="_blank" rel="noreferrer">Find album ↗</a>}{r.ids.map(id=><a className="block text-sm underline" target="_blank" rel="noreferrer" href={listen(tracks[id].artist+" "+tracks[id].name)} key={id}>{r.likes.includes(id)?"♥ ":""}{tracks[id].name} · {tracks[id].artist}</a>)}<button className="mt-3 rounded-full bg-black px-4 py-2 text-sm text-white" onClick={()=>{switchTab("Sketchbook");add("note",r.title.slice(0,22),"","#fff1a9",paths[r.route][1]+" · "+r.minutes+" min "+r.note)}}>Pin to moodboard</button></details>)}</div></section>}
+      {tab==="Sketchbook"&&<><h2 className="my-5 text-3xl font-bold">My Sketchbook</h2><p className="mb-5">Pin a run from your journal or drag your favorite covers onto the page.</p><details open={recoveryMode||undefined}><summary className="mb-4 cursor-pointer">Cloud account settings · service paused</summary><section className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1d8c7] bg-white p-4">
         {avatarUrl?<img src={avatarUrl} alt="Your avatar" className="h-14 w-14 rounded-full object-cover"/>:<span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1a9] text-2xl">✿</span>}
         <div className="flex-1"><p className="font-black">Your music journal</p><p className="text-xs text-[#756b60]">{account?"Signed in — private cloud storage":"Sign in to save photos and stickers across devices"}</p></div>
         {recoveryMode?<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();void updatePassword(newPassword);}}><input type="password" autoComplete="new-password" minLength={6} required placeholder="New password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="rounded-lg border p-2 text-sm"/><button disabled={authBusy} className="rounded-lg bg-[#1355c8] px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Save new password</button></form>:account?<><div className="flex flex-wrap items-center gap-2"><input aria-label="Scrapbook username" value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={40} placeholder="Your scrapbook username" className="rounded-lg border p-2 text-sm"/><button className="rounded-xl border px-3 py-2 text-sm font-bold" onClick={()=>void saveDisplayName()}>Save username</button></div><input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e=>{void uploadAvatar(e.target.files?.[0]);e.target.value="";}}/><button className="rounded-xl bg-[#fff1a9] px-3 py-2 text-sm font-bold" onClick={()=>avatarInput.current?.click()}>Upload profile picture</button><button className="rounded-xl border px-3 py-2 text-sm font-bold" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></>:supabase?<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();void passwordAuth();}}><input type="email" autoComplete="email" required placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} className="rounded-lg border p-2 text-sm"/><input type="password" autoComplete={authMode==="signup"?"new-password":"current-password"} minLength={6} required placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)} className="rounded-lg border p-2 text-sm"/>{authMode==="signup"&&<input required maxLength={40} placeholder="Choose a username" value={displayName} onChange={e=>setDisplayName(e.target.value)} className="rounded-lg border p-2 text-sm"/>}<button disabled={authBusy} className="rounded-lg bg-[#1355c8] px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{authBusy?"Please wait…":authMode==="signup"?"Create account":"Sign in"}</button><button type="button" className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>{setAuthMode(authMode==="signup"?"login":"signup");setCloudMessage("");}}>{authMode==="signup"?"Already have an account?":"Create an account"}</button>{authMode==="login"&&<button type="button" disabled={authBusy} className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>void resetPassword()}>Forgot password?</button>}</form>:<p className="text-xs">Cloud configuration pending</p>}
         {cloudMessage&&<p role="status" className="w-full text-xs text-[#1355c8]">{cloudMessage}</p>}
       </section>
-      <section aria-label="Weekly fruit crate" className="mb-6 overflow-hidden rounded-2xl border-2 border-[#b9793e] bg-[#fff2d4] p-5 shadow-[5px_6px_0_#e9d3a7]">
+      </details><section aria-label="Weekly fruit crate" className="mb-6 overflow-hidden rounded-2xl border-2 border-[#b9793e] bg-[#fff2d4] p-5 shadow-[5px_6px_0_#e9d3a7]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><p className="text-[11px] font-black uppercase tracking-[.2em] text-[#925a29]">FRESH PICKED • ALBUM JOURNEYS</p><h2 className="mt-1 font-serif text-3xl font-black italic text-[#603b24]">The Little Fruit Crate 🍓</h2><p className="mt-1 text-sm text-[#765339]">Visit once in a new week to add another fruit. Your collection never resets.</p></div>
           <div className="rotate-[5deg] rounded-lg border-2 border-dashed border-[#b9793e] bg-[#fffaf0] px-4 py-2 text-center"><span className="block text-2xl font-black text-[#754323]">{account?weeklyFruits.length:"—"}</span><span className="text-[10px] font-black uppercase tracking-widest text-[#925a29]">weeks picked</span></div>
@@ -300,7 +311,7 @@ export default function StickerBook() {
           <p className="mt-6 text-xs leading-relaxed text-[#746d65]">Tip: drag stickers with your mouse or finger. Tap one to rotate it or edit its note. Photos are compressed in your browser and uploaded to private Supabase storage when you sign in. The starter stickers are examples, not verified listening history.</p>
         </aside>
       </div>
-      <div className="mt-12"><RunJournal key={account || "signed-out"} /></div>
+      {account&&<div className="mt-12"><RunJournal key={account} /></div>}</>}
     </div>
   </main>;
 }

@@ -57,7 +57,7 @@ export function Rankings({runs}:{runs:Run[]}){
  const rated=items.filter(r=>r.rating)
  return {key:name,name:routes?name:items[0].title,items,score:rated.length?rated.reduce((n,r)=>n+r.rating,0)*2/rated.length:0}
  }).sort((a,b)=>b.score-a.score)
- return <div className="my-5"><p className="text-sm">Your scores out of 10</p><div className="flex flex-wrap gap-2">{["Playlists & albums","Routes"].map((v,i)=><button key={v} aria-pressed={routes===!!i} onClick={()=>toggle(!!i)} className={"rounded-full border px-4 py-2 font-bold "+(routes===!!i?"bg-[#192f23] text-white":"bg-white text-black")}>{v}</button>)}</div>
+ return <div className="my-5"><p className="text-sm">Scores out of 10</p><div className="flex flex-wrap gap-2">{["Playlists & albums","Routes"].map((v,i)=><button key={v} aria-pressed={routes===!!i} onClick={()=>toggle(!!i)} className={"rounded-full border px-4 py-2 font-bold "+(routes===!!i?"bg-[#192f23] text-white":"bg-white text-black")}>{v}</button>)}</div>
  {!runs.length&&<p>Save and rate your first run to start your list.</p>}
  {ranked.map(({key,name,items,score},i)=><div className="flex items-center gap-4 border-b border-[#dedace] py-4" key={key}><strong>{i+1}.</strong><div className="min-w-0 flex-1 break-words"><a className="font-bold" href={shareLink(items[0])}>{name} ↗</a><div className="text-sm">{routes?Array.from(new Set(items.map(r=>r.title))).join(" · "):paths[items[0].route][1]+" · "+items[0].minutes+" min"+(items[0].ids.length?" · "+tracks[items[0].ids[0]].name:"")}</div></div><b className="rounded-full bg-[#ddf4da] p-3 text-[#155532]">{score?score.toFixed(1):"—"}</b></div>)}</div>
 }
