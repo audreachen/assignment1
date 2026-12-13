@@ -102,7 +102,7 @@ export default function Home(){
  <div className="places">{paths.map(([area,name],i)=><button key={area} aria-pressed={route===i} onClick={()=>place(i)}>{name}</button>)}</div>
  <div className="steps">{steps.map((label,i)=><a key={label} href={"#step"+(i>1&&!run?1:i)}><b>{i+1}</b>{label}</a>)}</div>
  <section id="step0"><small>01 / PICK YOUR MUSIC</small><h2>What’s in your headphones?</h2>
- <div className="choices">{[true,false].map(c=><button key={String(c)} aria-pressed={crate===c} onClick={()=>{mode(c);if(c)requestAnimationFrame(()=>document.getElementById("step1")?.scrollIntoView({behavior:"smooth"}))}}><strong>{c?"Crate run":"Album run"}</strong>{c?"A mix of artists, sequenced for your run.":"One record from first track to last."}</button>)}</div>
+ <div className="choices">{[true,false].map(c=><button key={String(c)} aria-pressed={crate===c} onClick={()=>{mode(c);if(c)requestAnimationFrame(()=>document.getElementById("step1")?.scrollIntoView({behavior:"instant"}))}}><strong>{c?"Crate run":"Album run"}</strong>{c?"A mix of artists, sequenced for your run.":"One record from first track to last."}</button>)}</div>
  {!crate&&<label>Choose a record<select value={pick} onChange={e=>{external(undefined);choose(e.target.value)}}>{apple&&<option value={apple.title}>{apple.title} · {apple.artist}</option>}<option value="">Pick one for me</option>{albums.map(a=><option key={a.title} value={a.title}>{a.title} · {a.artist} · {a.minutes} min</option>)}</select></label>}
  {!crate&&<div className="sleeves">{[0,16,19,10,3,14].map(i=><button key={i} aria-pressed={!crate&&pick===albums[i].title} onClick={()=>{external(undefined);mode(false);choose(albums[i].title);time(albums[i].minutes)}}>{cover(i)}<b>{albums[i].title}</b>{albums[i].minutes} min</button>)}</div>}
  <Link href="/journey/crate">Browse all records ↗</Link></section>
@@ -119,7 +119,7 @@ export default function Home(){
  <div className="panel"><h3>{run.title}</h3>
  {record?<><Player key={record.title} title={record.title} artist={record.artist} id={run.apple?.id}/><img width="145" src={run.apple?.cover||art(record.artist,record.title)} alt={record.title}/><p>{record.artist} · {record.minutes} min {"arc" in record?record.arc:""}</p><a href={listen(record.artist+" "+record.title)} target="_blank" rel="noreferrer">Find on Spotify ↗</a></>:<>
  <p>{run.ids.length} tracks · about {Math.round(total/60)} min</p>
- <button onClick={()=>play(run.ids[0])}>▶ Preview tracks</button>
+ <button onClick={()=>play(run.ids[0])}>▶ Preview first track</button>
  <button onClick={()=>save(run)}>Save playlist</button>
  <button onClick={async()=>{const url=location.origin+shareLink(run);try{await navigator.clipboard.writeText(url);copied("Playlist link copied")}catch{copied(url)}}}>Copy playlist link</button>
  <div role="status" style={{overflowWrap:"anywhere"}}>{copy||saved}</div>

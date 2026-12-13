@@ -65,17 +65,23 @@ export default function RunnerPicks({ albumTitle }: { albumTitle?: string }) {
   }
 
   const shown = items.filter(item => filter === "All albums" || item.album_title === filter);
+  const counts=new Map<string,Set<string>>();
+  for(const item of shown){
+    const people=counts.get(item.album_title)??new Set<string>();
+    people.add(item.user_id);counts.set(item.album_title,people);
+  }
+  const popular=Array.from(counts).sort((a,b)=>b[1].size-a[1].size);
   return <section id="runner-recommendations" className="mb-12 scroll-mt-6">
     <p className="text-xs font-black tracking-widest text-[#1559c8]">PICKED BY RUNNERS</p>
     <h2 className="mt-2 text-3xl font-black">{albumTitle ? "How does this album run?" : "Runners’ recommendations"}</h2>
-    <p className="mt-2 max-w-2xl text-sm text-[#555]">Real listening notes from the people who ran with the record. Recommend a whole album and tell the next runner what made it work.</p>
+    <p className="mt-2 max-w-2xl text-sm text-[#555]">{albumTitle?"Share your experience with this record.":"Ranked by how many runners recommended each album in the latest 60 public notes."}</p>
     <div className="mt-5 flex flex-wrap gap-3">
       {!albumTitle && <label className="text-sm font-bold">Browse album comments<select value={filter} onChange={e => setFilter(e.target.value)} className="ml-2 rounded-full border border-[#c9d8f3] bg-white p-3"><option>All albums</option>{albums.map(a => <option key={a.title}>{a.title}</option>)}</select></label>}
       <button type="button" onClick={() => void load()} className="text-sm font-bold text-[#1559c8] underline">Refresh recommendations</button>
     </div>
-    {loading ? <p role="status" className="mt-5 text-sm">Opening the runners’ shelf…</p> : shown.length ? <div className="mt-5 grid gap-4 md:grid-cols-3">{shown.map((item, i) => {
+    {loading ? <p role="status" className="mt-5 text-sm">Opening the runners’ shelf…</p> : shown.length ? <div className="mt-5">{!albumTitle&&filter==="All albums"&&<ol className="mb-6">{popular.map(([name,people],i)=><li key={name} className="flex items-center gap-4 border-b py-4"><b>{i+1}.</b><Link className="flex-1 font-bold" href={albumHref(name)}>{name}</Link><span className="rounded-full bg-[#ddf4da] px-4 py-2 text-sm font-bold">{people.size} {people.size===1?"runner":"runners"}</span></li>)}</ol>}{shown.map((item, i) => {
       const album = albums.find(a => a.title === item.album_title);
-      return <article key={item.id} className={`rounded-3xl border-2 p-6 ${i % 2 === 0 ? "border-[#c9d8f3] bg-[#f5f8ff]" : "border-[#eee] bg-[#fffaf0]"}`}>
+      return <article key={item.id} className={`mb-3 rounded-3xl border-2 p-6 ${i % 2 === 0 ? "border-[#c9d8f3] bg-[#f5f8ff]" : "border-[#eee] bg-[#fffaf0]"}`}>
         <p className="text-xs font-black uppercase text-[#1559c8]">Recommended by {item.byline}</p>
         <h3 className="mt-4 text-2xl font-black leading-tight">{item.album_title}</h3><p className="mt-2 text-sm text-[#555]">{album?.artist}</p>
         <p className="mt-5 whitespace-pre-wrap break-words font-serif text-lg italic">{item.comment}</p>
