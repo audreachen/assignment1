@@ -64,3 +64,10 @@
 .rotation .panel .song button{padding:6px 9px}
 .rotation #step2 .action{margin-top:24px}
 @media(max-width:760px){.rotation header{flex-direction:column}.rotation .atlas{width:100%}.rotation .routeMap{height:215px}.rotation .atlas>div{font-size:17px}.rotation .places button{font-size:12px;padding:7px}.rotation .panel .song button{padding:5px 7px}.rotation .song a{min-width:0;overflow-wrap:anywhere}}
+
+.rotation .inline-catalog h2{font-size:22px;margin-bottom:8px}
+.rotation .inline-catalog form{align-items:center}
+.rotation .inline-catalog form input{margin:0;background:white}
+.rotation .inline-catalog .grid button{border:0;border-radius:8px;padding:4px;align-self:start}
+.rotation .inline-catalog p:empty{display:none}
+.rotation .inline-catalog p{margin:8px 0}
