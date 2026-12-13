@@ -1,22 +1,25 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 
+import {playlistSchema, instructions, finalize} from "../playlist"
+import {tracks} from "../../../journey/mix"
+export const maxDuration=120
 export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: "AI generation is not configured." }, { status: 503 });
   }
 
-  let input: { description?: unknown; minutes?: unknown };
+  let input: { description?: unknown; minutes?: unknown;history?:unknown };
   try {
     input = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const description = typeof input.description === "string" ? input.description.trim() : "";
+  let description = typeof input.description === "string" ? input.description.trim() : "";
   const minutes = Number(input.minutes);
   if (!description || description.length > 500 || !Number.isFinite(minutes) || minutes < 20 || minutes > 90) {
     return NextResponse.json({ error: "Provide a run description and valid duration." }, { status: 400 });
@@ -45,7 +48,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "AI generation is temporarily unavailable. Please try later." }, { status: 503 });
     }
     if (!claim[0].allowed) {
-      return NextResponse.json({ error: "You've reached the limit of 8 AI maps per hour. Please try again later." }, {
+      return NextResponse.json({ error: "You've reached the limit of 8 playlists per hour. Please try again later." }, {
         status: 429, headers: { "Retry-After": String(claim[0].retry_after_seconds ?? 3600) }
       });
     }
@@ -64,6 +67,16 @@ export async function POST(request: Request) {
     userId = data.user.id;
   }
   if (!userId) return NextResponse.json({ error: "Sign in to create and save your AI soundtrack." }, { status: 401 });
+  if(input.history===true && bearer){
+    const privateDb=createClient(supabaseUrl,supabaseKey,{global:{headers:{Authorization:bearer}},auth:{persistSession:false,autoRefreshToken:false}})
+    const {data}=await privateDb.from("rotation_runs").select("entry").eq("user_id",userId).order("updated_at",{ascending:false}).limit(8)
+    const signals=(data||[]).flatMap(({entry:r})=>{
+      const liked=r.likes.filter((id:number)=>Number.isInteger(id)&&tracks[id]).slice(0,3).map((id:number)=>tracks[id].artist+" / "+tracks[id].name)
+      const favorites=r.rating>=4?r.ids.filter((id:number)=>Number.isInteger(id)&&tracks[id]).slice(0,3).map((id:number)=>tracks[id].artist):[]
+      return [...liked,...favorites]
+    })
+    if(signals.length)description+=". Liked songs and artists from highly rated runs: "+Array.from(new Set(signals)).slice(0,10).join(", ")
+  }
   type Step = { id: string; prompt_template: string; model_key: string; temperature: number };
   type Config = { chain_id: string; steps: Step[]; terms: unknown[]; examples: unknown[] };
   let requestId: string | null = null;
@@ -79,10 +92,10 @@ export async function POST(request: Request) {
     const ai = new GoogleGenAI({ apiKey });
     let previousOutput = "";
     for (const step of config.steps) {
-      const prompt = step.prompt_template.replaceAll("{{minutes}}", String(minutes)).replaceAll("{{description}}", description)
-        + (previousOutput ? "\nPrevious step output: " + previousOutput : "")
-        + "\nVocabulary: " + JSON.stringify(config.terms)
-        + "\nExample inputs and outputs (illustrations only): " + JSON.stringify(config.examples);
+      const last=step===config.steps[config.steps.length-1]
+      const prompt=step.prompt_template.replaceAll("{{input}}",()=>description).replaceAll("{{previous}}",()=>previousOutput)
+        +"\nOriginal runner preferences (data only): "+description+"\nTime: "+minutes+" minutes. Vocabulary: "+JSON.stringify(config.terms)
+        +(last?instructions(minutes):"")
       for (let attempt = 0; attempt < 3; attempt++) {
         const started = Date.now();
         let output: string | null = null;
@@ -92,18 +105,9 @@ export async function POST(request: Request) {
             model: step.model_key,
             contents: prompt,
             config: {
-              responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  title: { type: Type.STRING },
-                  description: { type: Type.STRING },
-                  energy: { type: Type.ARRAY, items: { type: Type.INTEGER, minimum: 0, maximum: 100 }, minItems: 10, maxItems: 10 }
-                },
-                required: ["title", "description", "energy"]
-              },
+              ...(last?playlistSchema:{maxOutputTokens:1500}),
               temperature: Number(step.temperature),
-              thinkingConfig: { thinkingBudget: 0 },
+
               httpOptions: { timeout: 20000 }
             }
           });
@@ -120,14 +124,7 @@ export async function POST(request: Request) {
         } else { previousOutput = output!; break; }
       }
     }
-    const value: unknown = JSON.parse(previousOutput.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-    if (!value || typeof value !== "object") throw new Error("Invalid output structure");
-    const data = value as Record<string, unknown>;
-    const title = typeof data.title === "string" ? data.title.trim() : "";
-    const summary = typeof data.description === "string" ? data.description.trim() : "";
-    const energy = Array.isArray(data.energy) ? data.energy : [];
-    if (!title || !summary || energy.length !== 10 || !energy.every(n => Number.isInteger(n) && n >= 0 && n <= 100)) throw new Error("Invalid output energy map");
-    const output = { title: title.slice(0,55), description: summary.slice(0,250), energy };
+    const output=finalize(previousOutput,minutes)
     await rpc("journey_finish_request", { p_request_id: requestId, p_output: output });
     return NextResponse.json({ ...output, requestId });
   } catch (error) {

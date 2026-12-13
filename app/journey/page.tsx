@@ -12,7 +12,7 @@ import "./rotation.css"
 
 
 
-type Generation={requestId:string,title:string,description:string,energy:number[]}
+type Generation={requestId:string,title:string,description:string,ids:number[]}
 const steps=["Pick your music","Lace up","Hit the pavement","Cool down"]
 function cover(i:number){
  const a=albums[i]
@@ -21,6 +21,7 @@ function cover(i:number){
 export default function Home(){
  const [crate,mode]=useState(true),[pick,choose]=useState(""),[minutes,time]=useState(40),[route,place]=useState(0),[mood,feel]=useState(0)
  const [taste,artists]=useState(""),[prompt,describe]=useState(""),[busy,loading]=useState(false)
+ const [personalize,remember]=useState(false)
  const [run,set]=useState<Run|null>(null),[ai,generated]=useState<Generation|null>(null)
  const [status,say]=useState(""),[saved,message]=useState("")
  const {runs,saveRuns,owner,notice}=useRuns(),[playing,play]=useState(-1),[apple,external]=useState<RecordInfo>(),[copy,copied]=useState("")
@@ -53,14 +54,14 @@ export default function Home(){
  let result:Generation|null=null
  try{
  const session=(await journalSupabase?.auth.getSession())?.data.session
- if(session){
- const response=await fetch("/api/journey/run-vibe",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({minutes,description:[crate?"Multi-artist crate":"Album run "+pick,paths[route][1],moods[mood],taste,prompt].join(" · ").slice(0,500)}),signal:AbortSignal.timeout(55000)})
+ if(session&&crate){
+ const response=await fetch("/api/journey/run-vibe",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({minutes,history:personalize,description:[crate?"Multi-artist crate":"Album run "+pick,paths[route][1],moods[mood],taste,prompt].join(" · ").slice(0,500)}),signal:AbortSignal.timeout(95000)})
  const data=await response.json()
  if(response.ok)result=data
  else say("AI unavailable. Using the selected mood for this run.")
  }
  }catch{say("AI unavailable. Using the selected mood for this run.")}
- const curve=result?.energy||curves[mood]
+ const curve=curves[mood]
  const mean=curve.reduce((a,b)=>a+b,0)/curve.length
  const ranked=albums.map(a=>{
  const powers=tracks.filter(t=>t.album===a.title).map(t=>t.power)
@@ -69,7 +70,7 @@ export default function Home(){
  }).sort((a,b)=>a.score-b.score)
  const album=crate?"":pick||ranked[0].a.title
  generated(result)
- set({id:crypto.randomUUID(),album,apple:crate?undefined:apple,title:album||result?.title||moods[mood]+" · "+paths[route][1],minutes,route,mood:moods[mood],ids:crate?sequence(minutes,curve,taste):[],likes:[],rating:0,note:"",date:new Date().toLocaleDateString()})
+ set({id:crypto.randomUUID(),album,apple:crate?undefined:apple,title:album||result?.title||moods[mood]+" · "+paths[route][1],minutes,route,mood:moods[mood],requestId:result?.requestId,ids:crate?(result?.ids||sequence(minutes,curve,taste)):[],likes:[],rating:0,note:"",date:new Date().toLocaleDateString()})
  loading(false)
  requestAnimationFrame(()=>document.getElementById("step2")?.scrollIntoView())
  }
@@ -77,15 +78,6 @@ export default function Home(){
  try{
  await saveRuns([r]);message(owner?"Saved to your account.":"Saved to this browser.")
  }catch{message("Save failed. Please retry.");return}
- if(ai&&owner&&journalSupabase&&r.rating){
- try{
- const user=(await journalSupabase.auth.getUser()).data.user
- if(!user||user.id!==owner)throw Error()
- const {error}=await journalSupabase.from("journey_media_ratings").upsert({user_id:user.id,request_id:ai.requestId,map_title:ai.title,map_description:ai.description,energy:ai.energy,rating:r.rating,updated_at:new Date().toISOString()},{onConflict:"user_id,request_id"})
- if(error)throw error
- message("Run and rating saved to your account.")
- }catch{message("Run saved. AI feedback could not sync.")}
- }
  }
  const record=run?.apple||albums.find(a=>a.title===run?.album)
  const path=paths[run?.route??route]
@@ -109,12 +101,13 @@ export default function Home(){
  <label>Run time · {minutes} min<input type="range" min="20" max="90" value={minutes} onChange={e=>time(+e.target.value)}/></label>
  <div>{moods.map((m,i)=><button key={m} aria-pressed={i===mood} onClick={()=>feel(i)}>{m}</button>)}</div>
  <label>Favorite artists (optional)<input value={taste} maxLength={90} placeholder="Lorde, Japanese Breakfast" onChange={e=>artists(e.target.value)}/></label>
- {owner?<label>Notes for your run (optional)<input value={prompt} maxLength={220} placeholder="A slow start and a big lift halfway through" onChange={e=>describe(e.target.value)}/></label>:<p><Link href="/journey/profile">Sign in for AI personalization ↗</Link></p>}
+ {crate&&owner&&<label><input style={{display:"inline",width:"auto"}} type="checkbox" checked={personalize} onChange={e=>remember(e.target.checked)}/> Use liked songs and artists from highly rated runs</label>}
+ {crate&&(owner?<label>Notes for your run (optional)<input value={prompt} maxLength={220} placeholder="A slow start and a big lift halfway through" onChange={e=>describe(e.target.value)}/></label>:<p><Link href="/journey/profile">Sign in for AI personalization ↗</Link></p>)}
  {status&&<p role="status">{status}</p>}<button className="action" onClick={plan}>{busy?"Finding a match…":"Find my route & "+(crate?"crate":"album")+" →"}</button></fieldset></section>
  {run&&<><section id="step2" className="split dark"><div><small>03 / HIT THE PAVEMENT</small><h2>{path[1]}</h2><RunMap route={run.route}/><p>{path[2]} {run.route!==1&&"Turn back after "+run.minutes/2+" minutes, or sooner if the path ends."}</p>
  <a target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(path[3])}>Map the start ↗</a><br/>
  <a href="#step3" className="action">Finish & rate ↓</a></div>
- <div className="panel"><h3>{run.title}</h3>{ai&&<p>{ai.description}</p>}
+ <div className="panel">{!record&&<small>{ai?"AI PLAYLIST":run.requestId?"SAVED PLAYLIST":"CURATED PLAYLIST"}</small>}<h3>{run.title}</h3>{ai&&<p>{ai.description}</p>}
  {record?<><Player key={record.title} title={record.title} artist={record.artist} id={run.apple?.id}/><img width="145" src={run.apple?.cover||art(record.artist,record.title)} alt={record.title}/><p>{record.artist} · {record.minutes} min {"arc" in record?record.arc:""}</p><a href={listen(record.artist+" "+record.title)} target="_blank" rel="noreferrer">Find on Spotify ↗</a></>:<>
  <p>{run.ids.length} tracks · about {Math.round(total/60)} min</p>
  <button onClick={()=>play(run.ids[0])}>▶ Preview first track</button>
@@ -127,10 +120,10 @@ export default function Home(){
  <button aria-label={"Replace "+t.name} onClick={()=>{
  const options=tracks.filter(s=>!run.ids.includes(s.id)).sort((a,b)=>Math.abs(a.seconds-t.seconds)-Math.abs(b.seconds-t.seconds))
  const next=options[Math.floor(Math.random()*Math.min(4,options.length))]
- edit({ids:run.ids.map(k=>k===id?next.id:k),likes:run.likes.filter(k=>k!==id)})
+ edit({rating:0,ids:run.ids.map(k=>k===id?next.id:k),likes:run.likes.filter(k=>k!==id)})
  }}>↻</button></div>{playing===id&&<Player artist={t.artist} title={t.name} song/>}</div>})}</>}</div></section>
- <section id="step3" className="split"><div><small>04 / COOL DOWN</small><h2>How did it feel?</h2>
- {favorite&&<p>Liked {favorite.name}?<br/><Link href={albumHref(favorite.album)}>Explore {favorite.album} ↗</Link></p>}</div>
+ <section id="step3" className="split"><div><small>04 / COOL DOWN</small><h2>{record?"Rate this album":"Rate this playlist"}</h2>
+ {favorite&&<p>Liked {favorite.name}?<br/>{albums.some(a=>a.title===favorite.album)?<Link href={albumHref(favorite.album)}>Explore {favorite.album} ↗</Link>:<a href={listen(favorite.artist+" "+favorite.album)} target="_blank" rel="noreferrer">Explore {favorite.album} ↗</a>}</p>}</div>
  <div><div className="stars">{[1,2,3,4,5].map(n=><button aria-label={n+" out of 5"} key={n} aria-pressed={n===run.rating} onClick={()=>edit({rating:n})}>{run.rating>=n?"★":"☆"}</button>)}</div>
  {!record&&<label>Crate name<input maxLength={60} value={run.title} onChange={e=>edit({title:e.target.value})}/></label>}
  <label>Run journal<textarea value={run.note} maxLength={500} onChange={e=>edit({note:e.target.value})} placeholder="Which song carried you up the hill?"/></label>

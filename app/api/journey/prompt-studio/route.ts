@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI, Type, type Part } from '@google/genai';
+import {instructions,playlistSchema,finalize,display} from "../playlist"
 export const maxDuration=300;
 type Step={id:string;name:string;prompt_template:string;temperature:number;output_kind:'text'|'energy_map'|'image';model_key:string};
 type Trace={name:string;prompt:string;model:string;duration_ms:number;output?:string;error?:string};
@@ -27,13 +28,17 @@ export async function POST(req:Request){
  for(let i=0;i<steps.length;i++){
  if(Date.now()-startedAll>230000)throw new Error('Generation timeout. Try a shorter chain.');
  const step=steps[i];const rendered=step.prompt_template.replaceAll('{{input}}',input).replaceAll('{{description}}',input).replaceAll('{{minutes}}','30').replaceAll('{{previous}}',previous)+(previous&&!step.prompt_template.includes('{{previous}}')?'\nPrevious step output:\n'+previous:'');
- const prompt=rendered+'\n\nOriginal input:\n'+input;const contents:Part[]=[{text:prompt}];if(i===0&&initialImage)contents.push(initialImage);
+ const playlist=step.prompt_template.includes("[PLAYLIST_V1]")&&i===steps.length-1
+ const duration=Math.max(20,Math.min(90,Number(input.match(/\b(\d{1,3})[ -]*min/i)?.[1]||40)))
+ const prompt=rendered+(playlist?instructions(duration):"")+'\n\nOriginal input:\n'+input;const contents:Part[]=[{text:prompt}];if(i===0&&initialImage)contents.push(initialImage);
  const started=Date.now();const record:Trace={name:step.name,prompt,model:step.model_key,duration_ms:0};
  try{
  if(step.output_kind==='image'&&i!==steps.length-1)throw new Error('Image generation must be the final step.');
- const response=await ai.models.generateContent({model:step.model_key,contents:[{role:'user',parts:contents}],config:{temperature:Number(step.temperature),httpOptions:{timeout:45000},...(step.output_kind==='image'?{responseModalities:['TEXT','IMAGE']}:step.output_kind==='energy_map'?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{title:{type:Type.STRING},description:{type:Type.STRING},energy:{type:Type.ARRAY,items:{type:Type.INTEGER,minimum:0,maximum:100},minItems:10,maxItems:10}},required:['title','description','energy']}}:{maxOutputTokens:4096})}});
+ const response=await ai.models.generateContent({model:step.model_key,contents:[{role:'user',parts:contents}],config:{temperature:Number(step.temperature),httpOptions:{timeout:45000},...(playlist?playlistSchema:step.output_kind==='image'?{responseModalities:['TEXT','IMAGE']}:step.output_kind==='energy_map'?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{title:{type:Type.STRING},description:{type:Type.STRING},energy:{type:Type.ARRAY,items:{type:Type.INTEGER,minimum:0,maximum:100},minItems:10,maxItems:10}},required:['title','description','energy']}}:{maxOutputTokens:4096})}});
  const parts=response.candidates?.[0]?.content?.parts??[];const text=parts.map(p=>p.text??'').join('').trim();
- if(step.output_kind==='image'){
+ if(playlist){
+ const p=finalize(text,duration);previous=display(p);record.output=previous;output={...p,text:previous}
+ }else if(step.output_kind==='image'){
  const image=parts.find(p=>p.inlineData?.data&&p.inlineData.mimeType?.startsWith('image/'))?.inlineData;
  if(!image?.data)throw new Error('The model returned no image. Use an image-generation model and check its quota.');
  const bytes=Buffer.from(image.data,'base64');const kind=imageKind(bytes);if(!kind||bytes.length>10485760)throw new Error('The model returned an unsupported image.');

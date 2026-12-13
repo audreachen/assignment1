@@ -19,7 +19,9 @@ const library:[number,string,number,number][]=[
  [16,"Dreams",257,43],[16,"Go Your Own Way",218,91],[17,"Here Comes the Sun",185,39],[18,"Born to Run",269,98],
  [19,"Levitating",203,86],[19,"Physical",193,99],[19,"Don't Start Now",183,88],[20,"Blinding Lights",200,94],[20,"Save Your Tears",216,65],
  [22,"Radioactive",186,74],[22,"Demons",177,50]]
-export const tracks=library.map(([i,name,seconds,power],id)=>({id,name,seconds,power,album:albums[i].title,artist:albums[i].artist}))
+export const tracks=library.map(([i,name,seconds,power],id)=>({id,name,seconds,power,album:albums[i].title,artist:albums[i].artist})).concat(([
+ ["good 4 u","Olivia Rodrigo","SOUR",178,95],["deja vu","Olivia Rodrigo","SOUR",215,62],["brutal","Olivia Rodrigo","SOUR",143,90],["drivers license","Olivia Rodrigo","SOUR",242,33],["Ribs","Lorde","Pure Heroine",258,57],["Team","Lorde","Pure Heroine",193,68],["Cruel Summer","Taylor Swift","Lover",178,91],["Style","Taylor Swift","1989",231,77],["cardigan","Taylor Swift","folklore",239,32],["Birds of a Feather","Billie Eilish","HIT ME HARD AND SOFT",210,65],["Espresso","Sabrina Carpenter","Short n’ Sweet",175,78],["Kill Bill","SZA","SOS",153,47]
+] as [string,string,string,number,number][]).map(([name,artist,album,seconds,power],i)=>({id:library.length+i,name,artist,album,seconds,power})))
 export const curves=[[45,62,78,82,76,88,95,83,60,38],[22,35,42,55,48,60,56,44,32,20],[44,56,66,65,69,70,72,68,55,39],[60,73,84,92,95,91,99,93,76,46]]
 export function sequence(minutes:number,curve:number[],taste:string){
  const list:number[]=[]
@@ -40,7 +42,7 @@ export function sequence(minutes:number,curve:number[],taste:string){
  }
  return list
 }
-export type Run={apple?:{title:string,artist:string,id:number,cover:string,minutes:number},id:string,title:string,route:number,minutes:number,mood:string,album:string,ids:number[],likes:number[],rating:number,note:string,date:string}
+export type Run={requestId?:string,apple?:{title:string,artist:string,id:number,cover:string,minutes:number},id:string,title:string,route:number,minutes:number,mood:string,album:string,ids:number[],likes:number[],rating:number,note:string,date:string}
 export const shelf="rotation-runs-v1"
 export const listen=(q:string)=>"https://open.spotify.com/search/"+encodeURIComponent(q)
 export const art=(artist:string,title:string)=>"/api/journey/artwork?artist="+encodeURIComponent(artist)+"&album="+encodeURIComponent(title)
