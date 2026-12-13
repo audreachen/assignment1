@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {shelf,paths,tracks,listen,type Run} from "../mix";
 import RunJournal from "../RunJournal";
 import { albums } from "../catalog";
 import { useEffect, useRef, useState } from "react";
@@ -32,6 +33,8 @@ function utcWeekStart() {
 
 
 export default function StickerBook() {
+  const [runs,setRuns]=useState<Run[]>([]);
+  useEffect(()=>{try{setRuns(JSON.parse(localStorage.getItem(shelf)||"[]"))}catch{}},[]);
   const [stickers,setStickers]=useState<Sticker[]>(starter);
   const [ready,setReady]=useState(false);
   const [account,setAccount]=useState<string|null>(null);
@@ -230,10 +233,10 @@ export default function StickerBook() {
     const y=clamp((e.clientY-rect.top)/rect.height*100-offsetY,0,83);
     setStickers(prev=>prev.map(s=>s.id===id?{...s,x,y}:s));
   }
-  function add(kind:Sticker["kind"],label:string,sub="",color="#fff1a9"){
+  function add(kind:Sticker["kind"],label:string,sub="",color="#fff1a9",memory=""){
     if(kind==="album"&&stickers.some(s=>s.kind==="album"&&s.label.toLowerCase().trim()===label.toLowerCase().trim()))return;
     const id=(page===2?"page2-":"")+kind+"-"+Date.now();
-    setStickers(prev=>[...prev,{id,label,sub,x:27+Math.random()*25,y:25+Math.random()*25,rotate:Math.random()*18-9,color,kind,page,note:kind==="note"?"A little memory from this run...":undefined}]);
+    setStickers(prev=>[...prev,{id,label,sub,x:27+Math.random()*25,y:25+Math.random()*25,rotate:Math.random()*18-9,color,kind,page,note:kind==="note"?memory||"A little memory from this run...":undefined}]);
     setActive(id);
   }
   async function uploadPhoto(file?:File){
@@ -257,8 +260,9 @@ export default function StickerBook() {
   const chosen=stickers.find(s=>s.id===active&&shown.includes(s));
   return <main className="min-h-screen bg-[#f9f7f1] text-[#27231e]">
     <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8">
-      <nav className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e0d9c9] pb-5"><Link href="/journey" className="rotate-[-3deg] rounded-lg border-2 border-[#1355c8] bg-white px-3 py-1 text-xl font-black text-[#1355c8] shadow-[3px_3px_0_#ffe54f]">album journeys ✳</Link><Link href="/journey" className="text-sm font-black text-[#1355c8] hover:underline">← Back to the Crate</Link></nav>
-      <header className="py-8"><p className="text-xs font-black uppercase tracking-[.24em] text-[#1355c8]">THE COLLECTION / VOL. 01</p><h1 className="mt-2 text-4xl font-black tracking-tight md:text-6xl">My Sticker Book <span className="inline-block rotate-[-12deg]">✿</span></h1><p className="mt-3 max-w-xl text-[#6a6258]">A messy little home for the albums that follow you around. Drag, overlap, rotate, and make the pages yours.</p></header>
+      <nav className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e0d9c9] pb-5"><Link href="/journey" className="rotate-[-3deg] rounded-lg border-2 border-[#1355c8] bg-white px-3 py-1 text-xl font-black text-[#1355c8] shadow-[3px_3px_0_#ffe54f]">◉ in rotation</Link><Link href="/journey" className="text-sm font-black text-[#1355c8] hover:underline">← Back to the Crate</Link></nav>
+      <header className="py-8"><p className="text-xs font-black uppercase tracking-[.24em] text-[#1355c8]">THE COLLECTION / VOL. 01</p><h1 className="mt-2 text-4xl font-black tracking-tight md:text-6xl">My Sketchbook <span className="inline-block rotate-[-12deg]">✿</span></h1><p className="mt-3 max-w-xl text-[#6a6258]">A messy little home for the albums that follow you around. Drag, overlap, rotate, and make the pages yours.</p></header>
+      {runs.length>0&&<section className="mb-8"><h2 className="text-2xl font-black">My runs · on this device</h2><div className="mt-4 grid gap-4 md:grid-cols-3">{runs.map(r=><details key={r.id} className="rounded-2xl border bg-white p-5"><summary className="cursor-pointer font-bold">{r.title} · {r.rating?"★ "+r.rating:"Unrated"}</summary><p>{r.date} · {paths[r.route][1]} · {r.minutes} min</p><p className="break-words italic">{r.note}</p>{r.album&&<a href={listen(r.album)} target="_blank" rel="noreferrer">Find album ↗</a>}{r.ids.map(id=><a className="block text-sm underline" target="_blank" rel="noreferrer" href={listen(tracks[id].artist+" "+tracks[id].name)} key={id}>{r.likes.includes(id)?"♥ ":""}{tracks[id].name} · {tracks[id].artist}</a>)}<button className="mt-3 rounded-full bg-black px-4 py-2 text-sm text-white" onClick={()=>add("note",r.title.slice(0,22),"","#fff1a9",paths[r.route][1]+" · "+r.minutes+" min "+r.note)}>Pin to moodboard</button></details>)}</div></section>}
       <section className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1d8c7] bg-white p-4">
         {avatarUrl?<img src={avatarUrl} alt="Your avatar" className="h-14 w-14 rounded-full object-cover"/>:<span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1a9] text-2xl">✿</span>}
         <div className="flex-1"><p className="font-black">Your music journal</p><p className="text-xs text-[#756b60]">{account?"Signed in — private cloud storage":"Sign in to save photos and stickers across devices"}</p></div>

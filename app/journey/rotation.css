@@ -1,0 +1,54 @@
+.rotation{--ink:#192f23;--red:#bd391e;--paper:#fff8eb;background:var(--paper);color:var(--ink);font:16px/1.5 Arial,sans-serif;--pad:max(6vw,calc((100vw - 1150px)/2))}
+.rotation :is(nav,header,.steps,section,details){padding:55px var(--pad)}
+.rotation nav,.rotation header,.rotation .song{display:flex;align-items:center;gap:22px}
+.rotation nav{padding-block:22px;font-size:14px;font-weight:bold}
+.rotation .brand{font-size:26px;letter-spacing:-1.4px;margin-right:auto}
+.rotation header{justify-content:space-between;overflow:hidden}
+.rotation h1,.rotation h2,.rotation h3{font-weight:800;letter-spacing:-.056em;line-height:1.03;margin:15px 0}
+.rotation h1{font-size:clamp(42px,5.6vw,82px)}
+.rotation em{font-family:Georgia,serif;color:var(--red)}
+.rotation h2{font-size:clamp(34px,4vw,56px)}
+.rotation h3{font-size:30px;overflow-wrap:anywhere}
+.rotation p{margin:15px 0 23px;max-width:46ch}
+.rotation small{font:bold 12px monospace;letter-spacing:.12em}
+.rotation aside{width:36%;aspect-ratio:1.55;position:relative;margin-right:3%}
+.rotation aside div{width:54%;position:absolute;transform:rotate(-14deg);top:7%;background:white;padding:6px;box-shadow:0 8px 22px #301c0d33}
+.rotation aside div:nth-child(2){left:49%;transform:rotate(15deg)}
+.rotation aside div:nth-child(3){left:23%;top:14%;transform:rotate(-3deg)}
+.rotation aside b{position:absolute;right:12%;bottom:-9%;background:#ffd949;border:4px solid white;border-radius:50%;padding:13px 21px;text-align:center;transform:rotate(14deg);line-height:1.1}
+.rotation img{aspect-ratio:1;object-fit:cover;background:#ffc445}
+.rotation aside img,.rotation .sleeves img{width:100%}
+.rotation .steps,.rotation .choices,.rotation .sleeves,.rotation .split{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.rotation .steps{padding-block:12px 40px}
+.rotation .steps a,.rotation .choices button,.rotation fieldset,.rotation .panel{background:white;border:1px solid #e5dfd0;border-radius:18px;padding:20px}
+.rotation .steps a{font-weight:bold;font-size:14px}
+.rotation .steps b{display:inline-grid;place-items:center;background:var(--ink);color:white;border-radius:50%;width:28px;height:28px;margin-right:9px}
+.rotation .steps a:nth-child(2) b{background:var(--red)}
+.rotation .steps a:nth-child(4) b{background:#70428c}
+.rotation section:nth-of-type(odd){background:#fffefa}
+.rotation .choices,.rotation .split{grid-template-columns:1fr 1fr}
+.rotation .choices{margin:25px 0}
+.rotation .choices button{text-align:left}
+.rotation strong{display:block;font-size:22px}
+.rotation .sleeves{grid-template-columns:repeat(6,1fr);margin:24px 0}
+.rotation .sleeves button{border:0;padding:5px;text-align:left;font-size:13px;align-self:start;border-radius:12px}
+.rotation .sleeves b{display:block;font-size:15px;line-height:1.2;margin:9px 0 3px}
+.rotation .sleeves img{border-radius:9px}
+.rotation :is(button,summary){cursor:pointer}
+.rotation button,.rotation .action{display:inline-block;padding:9px 15px;border:1px solid #bbb9ad;border-radius:32px;font-weight:bold;font-size:14px;margin:3px}
+.rotation button[aria-pressed=true]{background:var(--ink);color:white}
+.rotation .action{background:var(--red);color:white;padding:14px 22px;border:0;margin-left:0}
+.rotation :is(button,a):hover{opacity:.8}
+.rotation label{display:block;font-weight:bold;font-size:14px;margin:14px 0}
+.rotation :is(select,input,textarea){display:block;margin-top:6px;width:100%;padding:11px;background:#fffaf2;border:1px solid #ded7cb;border-radius:10px;accent-color:var(--red);font-weight:400;font-size:16px}
+.rotation input[type=range]{padding:0}
+.rotation section.dark{background:var(--ink);color:white}
+.rotation .panel{color:var(--ink)}
+.rotation .song{gap:6px;border-top:1px solid #ddd;padding:8px 0;font-weight:bold;font-size:14px}
+.rotation .song a{flex:1}
+.rotation .song span{font-size:13px;font-weight:400}
+.rotation .song button{margin:0;padding:8px 12px;font-size:18px}
+.rotation .stars button{font-size:31px;border:0;padding:3px;color:var(--red);background:transparent}
+.rotation section a:not(.action){text-decoration:underline;text-underline-offset:3px}
+.rotation .split>*{min-width:0}
+@media(max-width:760px){.rotation header{flex-direction:column-reverse;align-items:start;padding-top:25px}.rotation aside{width:57%;margin:0 auto 14px}.rotation .steps{grid-template-columns:1fr 1fr;gap:6px}.rotation .steps a{padding:9px;font-size:12px}.rotation .steps b{width:19px;height:19px;margin-right:4px}.rotation .split{grid-template-columns:1fr}.rotation .sleeves{grid-template-columns:repeat(3,1fr);gap:4px}.rotation nav{gap:10px;font-size:12px;flex-wrap:wrap}.rotation .brand{font-size:20px}.rotation .choices button{padding:12px;font-size:13px}.rotation .choices strong{font-size:18px}.rotation .choices{gap:5px}.rotation .panel{padding:13px}}
