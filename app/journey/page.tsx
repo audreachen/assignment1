@@ -1,16 +1,15 @@
 "use client"
 import Link from "next/link"
-import {Browse,Rankings,RunMap,readRuns,shareLink,Player,lookup,type RecordInfo} from "./Music"
+import {Browse,Rankings,RunMap,shareLink,Player,lookup,type RecordInfo} from "./Music"
 import {useEffect,useState} from "react"
-import {createClient} from "@supabase/supabase-js"
+import {client as journalSupabase,useRuns} from "./cloud"
 import {albums,albumHref} from "./catalog"
-import {art,listen,paths,tracks,sequence,curves,moods,shelf,type Run} from "./mix"
+import {art,listen,paths,tracks,sequence,curves,moods,type Run} from "./mix"
 import RunnerPicks from "./RunnerPicks"
 import "./rotation.css"
 
 
-const journalSupabase = process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL && process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY
-  ? createClient(process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL, process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY) : null;
+
 
 
 type Generation={requestId:string,title:string,description:string,energy:number[]}
@@ -24,9 +23,9 @@ export default function Home(){
  const [taste,artists]=useState(""),[prompt,describe]=useState(""),[busy,loading]=useState(false)
  const [run,set]=useState<Run|null>(null),[ai,generated]=useState<Generation|null>(null)
  const [status,say]=useState(""),[saved,message]=useState("")
- const [runs,history]=useState<Run[]>([]),[playing,play]=useState(-1),[apple,external]=useState<RecordInfo>(),[copy,copied]=useState("")
+ const {runs,saveRuns,owner,notice}=useRuns(),[playing,play]=useState(-1),[apple,external]=useState<RecordInfo>(),[copy,copied]=useState("")
  useEffect(()=>{
- history(readRuns())
+
  const q=new URLSearchParams(location.search)
  const r=Number(q.get("route")),m=Number(q.get("time"))
  if(!paths[r]||!Number.isInteger(r))return
@@ -55,7 +54,7 @@ export default function Home(){
  try{
  const session=(await journalSupabase?.auth.getSession())?.data.session
  if(session){
- const response=await fetch("/api/journey/run-vibe",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({minutes,description:[crate?"Multi-artist crate":"Album run "+pick,paths[route][1],moods[mood],taste,prompt].join(" · ").slice(0,500)}),signal:AbortSignal.timeout(18000)})
+ const response=await fetch("/api/journey/run-vibe",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({minutes,description:[crate?"Multi-artist crate":"Album run "+pick,paths[route][1],moods[mood],taste,prompt].join(" · ").slice(0,500)}),signal:AbortSignal.timeout(55000)})
  const data=await response.json()
  if(response.ok)result=data
  else say("AI unavailable. Using the selected mood for this run.")
@@ -76,18 +75,16 @@ export default function Home(){
  }
  async function save(r:Run){
  try{
- const prev:Run[]=JSON.parse(localStorage.getItem(shelf)||"[]")
- localStorage.setItem(shelf,JSON.stringify([r,...prev.filter(v=>v.id!==r.id)]))
- history(readRuns());message("Saved to your profile on this device.")
- }catch{message("Device storage full or unavailable.");return}
- if(ai&&journalSupabase&&r.rating){
+ await saveRuns([r]);message(owner?"Saved to your account.":"Saved to this browser.")
+ }catch{message("Save failed. Please retry.");return}
+ if(ai&&owner&&journalSupabase&&r.rating){
  try{
  const user=(await journalSupabase.auth.getUser()).data.user
- if(!user)throw Error()
+ if(!user||user.id!==owner)throw Error()
  const {error}=await journalSupabase.from("journey_media_ratings").upsert({user_id:user.id,request_id:ai.requestId,map_title:ai.title,map_description:ai.description,energy:ai.energy,rating:r.rating,updated_at:new Date().toISOString()},{onConflict:"user_id,request_id"})
  if(error)throw error
- message("Run saved on this device. Rating synced to your account.")
- }catch{message("Saved on this device. Rating could not sync.")}
+ message("Run and rating saved to your account.")
+ }catch{message("Run saved. AI feedback could not sync.")}
  }
  }
  const record=run?.apple||albums.find(a=>a.title===run?.album)
@@ -112,12 +109,12 @@ export default function Home(){
  <label>Run time · {minutes} min<input type="range" min="20" max="90" value={minutes} onChange={e=>time(+e.target.value)}/></label>
  <div>{moods.map((m,i)=><button key={m} aria-pressed={i===mood} onClick={()=>feel(i)}>{m}</button>)}</div>
  <label>Favorite artists (optional)<input value={taste} maxLength={90} placeholder="Lorde, Japanese Breakfast" onChange={e=>artists(e.target.value)}/></label>
- <label>Notes for your run (optional)<input value={prompt} maxLength={220} placeholder="A slow start and a big lift halfway through" onChange={e=>describe(e.target.value)}/></label>
+ {owner?<label>Notes for your run (optional)<input value={prompt} maxLength={220} placeholder="A slow start and a big lift halfway through" onChange={e=>describe(e.target.value)}/></label>:<p><Link href="/journey/profile">Sign in for AI personalization ↗</Link></p>}
  {status&&<p role="status">{status}</p>}<button className="action" onClick={plan}>{busy?"Finding a match…":"Find my route & "+(crate?"crate":"album")+" →"}</button></fieldset></section>
  {run&&<><section id="step2" className="split dark"><div><small>03 / HIT THE PAVEMENT</small><h2>{path[1]}</h2><RunMap route={run.route}/><p>{path[2]} {run.route!==1&&"Turn back after "+run.minutes/2+" minutes, or sooner if the path ends."}</p>
  <a target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(path[3])}>Map the start ↗</a><br/>
  <a href="#step3" className="action">Finish & rate ↓</a></div>
- <div className="panel"><h3>{run.title}</h3>
+ <div className="panel"><h3>{run.title}</h3>{ai&&<p>{ai.description}</p>}
  {record?<><Player key={record.title} title={record.title} artist={record.artist} id={run.apple?.id}/><img width="145" src={run.apple?.cover||art(record.artist,record.title)} alt={record.title}/><p>{record.artist} · {record.minutes} min {"arc" in record?record.arc:""}</p><a href={listen(record.artist+" "+record.title)} target="_blank" rel="noreferrer">Find on Spotify ↗</a></>:<>
  <p>{run.ids.length} tracks · about {Math.round(total/60)} min</p>
  <button onClick={()=>play(run.ids[0])}>▶ Preview first track</button>
@@ -138,5 +135,5 @@ export default function Home(){
  {!record&&<label>Crate name<input maxLength={60} value={run.title} onChange={e=>edit({title:e.target.value})}/></label>}
  <label>Run journal<textarea value={run.note} maxLength={500} onChange={e=>edit({note:e.target.value})} placeholder="Which song carried you up the hill?"/></label>
  <button className="action" disabled={!run.title.trim()} onClick={()=>save(run)}>Save run & rating</button> <Link href="/journey/profile">My profile ↗</Link><p role="status">{saved}</p></div></section></>}
- <section id="lists"><small>MY PROFILE / ON THIS DEVICE</small><h2>My rankings</h2><Rankings runs={runs}/><Link href="/journey/profile">View & share my profile ↗</Link> · <Link href="/journey/profile?board=1">My Sketchbook ↗</Link></section><RunnerPicks/></main>
+ <section id="lists"><small>MY PROFILE / {owner?"ACCOUNT":"ON THIS DEVICE"}</small><h2>My rankings</h2><p role="status">{notice}</p><Rankings runs={runs}/><Link href="/journey/profile">View & share my profile ↗</Link> · <Link href="/journey/profile?board=1">My Sketchbook ↗</Link></section><RunnerPicks/></main>
 }

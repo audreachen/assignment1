@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import {client as db} from "./cloud";
 import { albums, albumHref } from "./catalog";
 
-const db = process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL && process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY
-  ? createClient(process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL, process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY) : null;
+
 type Recommendation = { id: string; user_id: string; album_title: string; byline: string; comment: string; created_at: string };
 
 export default function RunnerPicks({ albumTitle }: { albumTitle?: string }) {

@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import {shelf,paths,tracks,listen,type Run} from "../mix";
+import {paths,tracks,listen} from "../mix";
 import {Rankings,shareLink} from "../Music";
 import {Card} from "../Card";
 import RunJournal from "../RunJournal";
 import { albums } from "../catalog";
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import {client as supabase,useRuns} from "../cloud";
 
 type Sticker = { id: string; label: string; sub: string; x: number; y: number; rotate: number; color: string; kind: "album" | "note" | "decoration" | "photo"; note?: string; photo?: string; page?: number };
 const starter: Sticker[] = [
@@ -18,7 +18,7 @@ const starter: Sticker[] = [
   { id:"punisher",label:"Punisher",sub:"Phoebe Bridgers",x:10,y:65,rotate:7,color:"#9ba6b3",kind:"album" },
 ];
 const albumCollection = albums;
-const supabase = process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL && process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY ? createClient(process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_URL, process.env.NEXT_PUBLIC_ALBUM_JOURNEYS_SUPABASE_KEY) : null;
+
 const storageKey="album-journeys-junk-journal-v1";
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 const fruitTypes = ["🍓","🍊","🍒","🍋","🍐","🍑","🍎","🫐","🍇","🥝","🍉","🍍"];
@@ -38,12 +38,13 @@ export default function StickerBook() {
   const [tab,switchTab]=useState("Rankings");
   const [errorSaving,warning]=useState("");
   useEffect(()=>{const q=new URLSearchParams(location.search);if(q.has("collect")||q.has("board"))switchTab("Sketchbook");if(q.has("journal"))switchTab("Run journal");},[]);
-  function rateRun(id:string,rating:number){
-    const list=runs.map(r=>r.id===id?{...r,rating}:r);
-    try{localStorage.setItem(shelf,JSON.stringify(list));setRuns(list);warning("")}catch{warning("Storage unavailable. Rating was not saved.")}
+  const {runs,saveRuns,notice,guests}=useRuns();
+  const [writing,lock]=useState(false)
+  async function rateRun(id:string,rating:number){
+    const r=runs.find(r=>r.id===id);if(!r||writing)return
+    lock(true)
+    try{await saveRuns([{...r,rating}]);warning("Rating saved.")}catch{warning("Rating could not be saved. Please retry.")}finally{lock(false)}
   }
-  const [runs,setRuns]=useState<Run[]>([]);
-  useEffect(()=>{try{setRuns(JSON.parse(localStorage.getItem(shelf)||"[]"))}catch{}},[]);
   const [stickers,setStickers]=useState<Sticker[]>(starter);
   const [ready,setReady]=useState(false);
   const [account,setAccount]=useState<string|null>(null);
@@ -66,6 +67,7 @@ export default function StickerBook() {
   const avatarInput=useRef<HTMLInputElement>(null);
   const [active,setActive]=useState<string|null>(null);
   const [page,setPage]=useState(1);
+  const deletions=useRef(new Set<string>());
   const board=useRef<HTMLDivElement>(null);
   const photoInput=useRef<HTMLInputElement>(null);
   const [photoError,setPhotoError]=useState("");
@@ -96,8 +98,16 @@ export default function StickerBook() {
   useEffect(()=>{if(ready&&authChecked&&!account){try{localStorage.setItem(storageKey,JSON.stringify({stickers,page}));}catch{setPhotoError("Browser storage is full. Remove a photo to save new changes.");}}},[stickers,page,ready,authChecked,account]);
   useEffect(()=>{
     if(!supabase)return;
-    void supabase.auth.getUser().then(({data})=>{setAccount(data.user?.id??null);setAuthChecked(true);});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{setAccount(previous=>{const next=session?.user.id??null;if(previous!==next){setStickers(next?[]:starter);setActive(null);setAvatarUrl("");setCloudOwner(null);try{localStorage.removeItem(storageKey);}catch{}}return next;});setCloudReady(false);setAuthChecked(true);if(event==="PASSWORD_RECOVERY")setRecoveryMode(true);});
+    let active:string|null=null
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      const next=session?.user.id??null
+      if(active!==next){
+        deletions.current.clear();active=next;setAccount(next);setActive(null);setAvatarUrl("");setCloudOwner(null);setCloudReady(false);setDisplayName("");setCloudMessage("");setPassword("");setWeeklyFruits([])
+        setStickers(next?[]:starter)
+        if(!next){try{const old=JSON.parse(localStorage.getItem(storageKey)||"{}");if(Array.isArray(old.stickers))setStickers(old.stickers)}catch{}}
+      }
+      setAuthChecked(true);if(event==="PASSWORD_RECOVERY")setRecoveryMode(true)
+    })
     return()=>subscription.unsubscribe();
   },[]);
   useEffect(()=>{
@@ -128,7 +138,7 @@ export default function StickerBook() {
     setAuthBusy(true);setCloudMessage("");
     try{
       if(authMode==="signup"){
-        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{display_name:displayName.trim()}}});
+        const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+"/journey/profile",data:{display_name:displayName.trim()}}});
         if(error){setCloudMessage(error.message);return;}
         if(data.session&&data.user){
           const {error:profileError}=await supabase.from("journal_profiles").upsert({user_id:data.user.id,display_name:displayName.trim()});
@@ -219,9 +229,9 @@ export default function StickerBook() {
         rows.push({id:prior?.id??crypto.randomUUID(),user_id:account,client_id:item.id,kind:item.kind,album_key:item.kind==="album"?item.label.toLowerCase().trim():null,label:item.label,subtitle:item.sub,note:item.note??null,image_path:imagePath,page_number:item.page??(item.id.startsWith("page2-")?2:1),pos_x:item.x,pos_y:item.y,rotation:item.rotate,color:item.color});
       }
       if(rows.length){const {error}=await client.from("journal_items").upsert(rows,{onConflict:"user_id,client_id"});if(error){setCloudMessage("Save failed: "+error.message);return;}}
-      const removed=(existing??[]).filter(row=>!stickers.some(item=>item.id===row.client_id));
+      const removed=(existing??[]).filter(row=>deletions.current.has(row.client_id)&&!stickers.some(item=>item.id===row.client_id));
       if(removed.length){const {error}=await client.from("journal_items").delete().eq("user_id",account).in("id",removed.map(row=>row.id));if(error){setCloudMessage("Delete failed: "+error.message);return;}}
-      setCloudMessage("Saved to your account ✓");
+      removed.forEach(row=>deletions.current.delete(row.client_id));setCloudMessage("Saved to your account ✓");
       } catch(e){setCloudMessage("Save failed: "+(e instanceof Error?e.message:"Unexpected upload error"));}
     },1200);
     return()=>clearTimeout(timer);
@@ -270,18 +280,21 @@ export default function StickerBook() {
   return <main className="min-h-screen bg-[#f9f7f1] text-[#27231e]">
     <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8">
       <nav className="flex flex-wrap justify-between gap-3 border-b pb-4 font-bold"><Link href="/journey">◉ in rotation</Link><Link href="/journey/crate">Record Crate</Link><Link href="/journey#step0">+ Plan a run</Link></nav>
-      <Card runs={runs} name={account?displayName:""} avatar={avatarUrl}/>
-      <div className="tabrow">{["Rankings","Run journal","Sketchbook"].map(t=><button key={t} className="chip" aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t}</button>)}</div>
-      <p className="text-sm">Runs and ratings are saved in this browser.</p>
-      {tab==="Rankings"&&<><Rankings runs={runs}/>{!runs.length?<Link className="chip" href="/journey#step0">Plan my first run →</Link>:<button className="chip" onClick={()=>switchTab("Run journal")}>Edit ratings →</button>}</>}
-      {tab==="Run journal"&&<section className="mb-8"><h2 className="mt-5 text-2xl font-black">Run journal</h2><p role="status">{errorSaving}</p>{!runs.length&&<Link href="/journey#step0">Plan a run to add your first entry →</Link>}<div className="mt-4 grid gap-4 md:grid-cols-3">{runs.map(r=><details key={r.id} className="rounded-2xl border bg-white p-5"><summary className="cursor-pointer font-bold">{r.title} · {r.rating?"★ "+r.rating:"Unrated"}</summary><div className="my-3 flex gap-1">{[1,2,3,4,5].map(n=><button key={n} aria-pressed={n===r.rating} aria-label={n+" stars"} className="text-2xl" onClick={()=>rateRun(r.id,n)}>{n<=r.rating?"★":"☆"}</button>)}</div><a className="font-bold underline" href={shareLink(r)}>Open this run ↗</a><p>{r.date} · {paths[r.route][1]} · {r.minutes} min</p><p className="break-words italic">{r.note}</p>{r.album&&<a href={listen(r.album)} target="_blank" rel="noreferrer">Find album ↗</a>}{r.ids.map(id=><a className="block text-sm underline" target="_blank" rel="noreferrer" href={listen(tracks[id].artist+" "+tracks[id].name)} key={id}>{r.likes.includes(id)?"♥ ":""}{tracks[id].name} · {tracks[id].artist}</a>)}<button className="mt-3 rounded-full bg-black px-4 py-2 text-sm text-white" onClick={()=>{switchTab("Sketchbook");add("note",r.title.slice(0,22),"","#fff1a9",paths[r.route][1]+" · "+r.minutes+" min "+r.note)}}>Pin to moodboard</button></details>)}</div></section>}
-      {tab==="Sketchbook"&&<><h2 className="my-5 text-3xl font-bold">My Sketchbook</h2><p className="mb-5">Pin a run from your journal or drag your favorite covers onto the page.</p><details open={recoveryMode||undefined}><summary className="mb-4 cursor-pointer">Cloud account settings · service paused</summary><section className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1d8c7] bg-white p-4">
+      <details open={recoveryMode||!account}><summary className="mb-4 cursor-pointer">{account?"Account settings":"Sign in or create an account"}</summary><section className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1d8c7] bg-white p-4">
         {avatarUrl?<img src={avatarUrl} alt="Your avatar" className="h-14 w-14 rounded-full object-cover"/>:<span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1a9] text-2xl">✿</span>}
-        <div className="flex-1"><p className="font-black">Your music journal</p><p className="text-xs text-[#756b60]">{account?"Signed in — private cloud storage":"Sign in to save photos and stickers across devices"}</p></div>
+        <div className="flex-1"><p className="font-black">Your music journal</p><p className="text-xs text-[#756b60]">{account?"Signed in — private cloud storage":"Sync your runs, ratings and Sketchbook across devices"}</p></div>
         {recoveryMode?<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();void updatePassword(newPassword);}}><input type="password" autoComplete="new-password" minLength={6} required placeholder="New password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} className="rounded-lg border p-2 text-sm"/><button disabled={authBusy} className="rounded-lg bg-[#1355c8] px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Save new password</button></form>:account?<><div className="flex flex-wrap items-center gap-2"><input aria-label="Scrapbook username" value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={40} placeholder="Your scrapbook username" className="rounded-lg border p-2 text-sm"/><button className="rounded-xl border px-3 py-2 text-sm font-bold" onClick={()=>void saveDisplayName()}>Save username</button></div><input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e=>{void uploadAvatar(e.target.files?.[0]);e.target.value="";}}/><button className="rounded-xl bg-[#fff1a9] px-3 py-2 text-sm font-bold" onClick={()=>avatarInput.current?.click()}>Upload profile picture</button><button className="rounded-xl border px-3 py-2 text-sm font-bold" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></>:supabase?<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();void passwordAuth();}}><input type="email" autoComplete="email" required placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} className="rounded-lg border p-2 text-sm"/><input type="password" autoComplete={authMode==="signup"?"new-password":"current-password"} minLength={6} required placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)} className="rounded-lg border p-2 text-sm"/>{authMode==="signup"&&<input required maxLength={40} placeholder="Choose a username" value={displayName} onChange={e=>setDisplayName(e.target.value)} className="rounded-lg border p-2 text-sm"/>}<button disabled={authBusy} className="rounded-lg bg-[#1355c8] px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{authBusy?"Please wait…":authMode==="signup"?"Create account":"Sign in"}</button><button type="button" className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>{setAuthMode(authMode==="signup"?"login":"signup");setCloudMessage("");}}>{authMode==="signup"?"Already have an account?":"Create an account"}</button>{authMode==="login"&&<button type="button" disabled={authBusy} className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>void resetPassword()}>Forgot password?</button>}</form>:<p className="text-xs">Cloud configuration pending</p>}
         {cloudMessage&&<p role="status" className="w-full text-xs text-[#1355c8]">{cloudMessage}</p>}
       </section>
-      </details><section aria-label="Weekly fruit crate" className="mb-6 overflow-hidden rounded-2xl border-2 border-[#b9793e] bg-[#fff2d4] p-5 shadow-[5px_6px_0_#e9d3a7]">
+      </details>
+      <Card key={account||"guest"} accountName={!!account} runs={runs} name={account?displayName:""} avatar={avatarUrl}/>
+      <div className="tabrow">{["Rankings","Run journal","Sketchbook"].map(t=><button key={t} className="chip" aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t}</button>)}</div>
+      <p className="text-sm">{account?"Private runs and ratings · synced to your account":"Guest runs and ratings stay in this browser."}</p>
+      <p role="status">{notice||errorSaving}</p>
+      {account&&guests.length>0&&<button disabled={writing} className="chip" onClick={async()=>{lock(true);try{await saveRuns(guests,true);warning("Guest runs copied to your account.")}catch{warning("Could not copy guest runs.")}finally{lock(false)}}}>Copy {guests.length} guest runs and notes to my account</button>}
+      {tab==="Rankings"&&<><Rankings runs={runs}/>{!runs.length?<Link className="chip" href="/journey#step0">Plan my first run →</Link>:<button className="chip" onClick={()=>switchTab("Run journal")}>Edit ratings →</button>}</>}
+      {tab==="Run journal"&&<section className="mb-8"><h2 className="mt-5 text-2xl font-black">Run journal</h2>{!runs.length&&<Link href="/journey#step0">Plan a run to add your first entry →</Link>}<div className="mt-4 grid gap-4 md:grid-cols-3">{runs.map(r=><details key={r.id} className="rounded-2xl border bg-white p-5"><summary className="cursor-pointer font-bold">{r.title} · {r.rating?"★ "+r.rating:"Unrated"}</summary><div className="my-3 flex gap-1">{[1,2,3,4,5].map(n=><button key={n} aria-pressed={n===r.rating} disabled={writing} aria-label={n+" stars"} className="text-2xl" onClick={()=>rateRun(r.id,n)}>{n<=r.rating?"★":"☆"}</button>)}</div><a className="font-bold underline" href={shareLink(r)}>Open this run ↗</a><p>{r.date} · {paths[r.route][1]} · {r.minutes} min</p><p className="break-words italic">{r.note}</p>{r.album&&<a href={listen(r.album)} target="_blank" rel="noreferrer">Find album ↗</a>}{r.ids.map(id=><a className="block text-sm underline" target="_blank" rel="noreferrer" href={listen(tracks[id].artist+" "+tracks[id].name)} key={id}>{r.likes.includes(id)?"♥ ":""}{tracks[id].name} · {tracks[id].artist}</a>)}<button className="mt-3 rounded-full bg-black px-4 py-2 text-sm text-white" onClick={()=>{switchTab("Sketchbook");add("note",r.title.slice(0,22),"","#fff1a9",paths[r.route][1]+" · "+r.minutes+" min "+r.note)}}>Pin to moodboard</button></details>)}</div></section>}
+      {tab==="Sketchbook"&&<><h2 className="my-5 text-3xl font-bold">My Sketchbook</h2><p className="mb-5">Pin a run from your journal or drag your favorite covers onto the page.</p><section aria-label="Weekly fruit crate" className="mb-6 overflow-hidden rounded-2xl border-2 border-[#b9793e] bg-[#fff2d4] p-5 shadow-[5px_6px_0_#e9d3a7]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><p className="text-[11px] font-black uppercase tracking-[.2em] text-[#925a29]">FRESH PICKED • ALBUM JOURNEYS</p><h2 className="mt-1 font-serif text-3xl font-black italic text-[#603b24]">The Little Fruit Crate 🍓</h2><p className="mt-1 text-sm text-[#765339]">Visit once in a new week to add another fruit. Your collection never resets.</p></div>
           <div className="rotate-[5deg] rounded-lg border-2 border-dashed border-[#b9793e] bg-[#fffaf0] px-4 py-2 text-center"><span className="block text-2xl font-black text-[#754323]">{account?weeklyFruits.length:"—"}</span><span className="text-[10px] font-black uppercase tracking-widest text-[#925a29]">weeks picked</span></div>
@@ -307,7 +320,7 @@ export default function StickerBook() {
           {shown.length===0&&<p className="absolute left-1/2 top-1/2 w-56 -translate-x-1/2 -translate-y-1/2 rotate-[-5deg] text-center font-serif text-2xl italic text-[#aa9171]">A fresh page, just for you. ✿</p>}
         </div>
         <aside className="self-start rounded-2xl border border-[#e1d8c7] bg-white p-5 shadow-sm"><p className="text-xs font-black uppercase tracking-[.18em] text-[#1355c8]">JOURNAL SUPPLIES</p><h2 className="mt-2 text-xl font-black">Make it yours ↗</h2><div className="mt-5 grid gap-2"><button onClick={()=>add("note","Note to self")} className="rounded-xl border border-[#e8d7a1] bg-[#fff1a9] px-4 py-3 text-left text-sm font-bold">✎ Add a sticky note</button><button onClick={()=>add("decoration","✿","","#f3a8bd")} className="rounded-xl border border-[#edc4d1] bg-[#fff1f5] px-4 py-3 text-left text-sm font-bold">✿ Add a flower</button><button onClick={()=>add("decoration","★","","#f5d36a")} className="rounded-xl border border-[#e8d7a1] bg-[#fff9dc] px-4 py-3 text-left text-sm font-bold">★ Add a star</button><div className="rounded-xl border border-[#cddaf5] bg-[#f1f5ff] p-3"><p className="mb-2 text-xs font-black uppercase tracking-widest text-[#34568d]">💿 Album-cover stickers</p><div className="grid max-h-56 gap-1 overflow-y-auto pr-1">{albumCollection.map(album=>{const collected=stickers.some(sticker=>sticker.kind==="album"&&sticker.label.toLowerCase().trim()===album.title.toLowerCase());return <button key={album.title} disabled={collected} onClick={()=>add("album",album.title,album.artist,"#4b6fbb")} className="rounded-lg bg-white px-3 py-2 text-left text-xs font-bold text-[#283d66] hover:bg-[#e4edff] disabled:cursor-not-allowed disabled:opacity-50">{collected?"✓ ":"＋ "}{album.title}<span className="block font-normal text-[#667]">{album.artist}</span></button>;})}</div></div><input ref={photoInput} type="file" accept="image/*" className="hidden" aria-label="Choose journal photo" onChange={e=>{void uploadPhoto(e.target.files?.[0]);e.target.value="";}}/><button onClick={()=>photoInput.current?.click()} className="rounded-xl border border-[#b5d7b9] bg-[#edf9ed] px-4 py-3 text-left text-sm font-bold">📷 Add a photo memory</button>{photoError&&<p role="alert" className="text-xs font-semibold text-[#b43243]">{photoError}</p>}</div>
-          {chosen&&<div className="mt-6 border-t border-[#eee5d8] pt-5"><p className="text-xs font-black uppercase tracking-widest">Selected sticker</p><p className="mt-2 font-bold">{chosen.label}</p><label className="mt-3 block text-xs font-bold">Rotation <span className="font-normal">{chosen.rotate}°</span><input type="range" min="-35" max="35" value={chosen.rotate} onChange={e=>changeActive({rotate:Number(e.target.value)})} className="mt-2 w-full accent-[#1355c8]"/></label><label className="mt-3 block text-xs font-bold">Journal page<select value={chosen.page??(chosen.id.startsWith("page2-")?2:1)} onChange={e=>{changeActive({page:Number(e.target.value)});setActive(null);}} className="mt-2 w-full rounded-lg border border-[#ddd] bg-white p-2 text-sm"><option value={1}>Page 01</option><option value={2}>Page 02</option></select></label>{chosen.kind==="photo"&&<label className="mt-3 block text-xs font-bold">Photo caption<input value={chosen.label} onChange={e=>changeActive({label:e.target.value})} className="mt-2 w-full rounded-lg border border-[#ddd] p-2 text-sm font-normal"/></label>}{chosen.kind==="note"&&<label className="mt-3 block text-xs font-bold">Your note<textarea value={chosen.note||""} onChange={e=>changeActive({note:e.target.value})} rows={4} className="mt-2 w-full rounded-lg border border-[#ddd] p-2 text-sm font-normal"/></label>}<button onClick={()=>{setStickers(prev=>prev.filter(s=>s.id!==active));setActive(null);}} className="mt-4 text-xs font-bold text-[#c34555] underline">Remove from page</button></div>}
+          {chosen&&<div className="mt-6 border-t border-[#eee5d8] pt-5"><p className="text-xs font-black uppercase tracking-widest">Selected sticker</p><p className="mt-2 font-bold">{chosen.label}</p><label className="mt-3 block text-xs font-bold">Rotation <span className="font-normal">{chosen.rotate}°</span><input type="range" min="-35" max="35" value={chosen.rotate} onChange={e=>changeActive({rotate:Number(e.target.value)})} className="mt-2 w-full accent-[#1355c8]"/></label><label className="mt-3 block text-xs font-bold">Journal page<select value={chosen.page??(chosen.id.startsWith("page2-")?2:1)} onChange={e=>{changeActive({page:Number(e.target.value)});setActive(null);}} className="mt-2 w-full rounded-lg border border-[#ddd] bg-white p-2 text-sm"><option value={1}>Page 01</option><option value={2}>Page 02</option></select></label>{chosen.kind==="photo"&&<label className="mt-3 block text-xs font-bold">Photo caption<input value={chosen.label} onChange={e=>changeActive({label:e.target.value})} className="mt-2 w-full rounded-lg border border-[#ddd] p-2 text-sm font-normal"/></label>}{chosen.kind==="note"&&<label className="mt-3 block text-xs font-bold">Your note<textarea value={chosen.note||""} onChange={e=>changeActive({note:e.target.value})} rows={4} className="mt-2 w-full rounded-lg border border-[#ddd] p-2 text-sm font-normal"/></label>}<button onClick={()=>{if(active&&account)deletions.current.add(active);setStickers(prev=>prev.filter(s=>s.id!==active));setActive(null);}} className="mt-4 text-xs font-bold text-[#c34555] underline">Remove from page</button></div>}
           <p className="mt-6 text-xs leading-relaxed text-[#746d65]">Tip: drag stickers with your mouse or finger. Tap one to rotate it or edit its note. Photos are compressed in your browser and uploaded to private Supabase storage when you sign in. The starter stickers are examples, not verified listening history.</p>
         </aside>
       </div>
